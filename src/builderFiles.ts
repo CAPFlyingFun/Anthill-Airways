@@ -18,8 +18,11 @@ export const BUILDER = import.meta.env.DEV && new URLSearchParams(location.searc
   ? `${import.meta.env.BASE_URL}_ccbs/`
   : 'https://capflyingfun.github.io/Custom-Character-Builder-System/models/';
 
-/** 👨 The men's hairstyles in the crowd (v0.93.1): his short cuts only, no man bun and none of her long styles. */
-export const MEN_HAIR_IDS = ['crew', 'buzz', 'side-part', 'slicked-back', 'curly-top'];
+/** 👨 The men's hairstyles in the crowd: his short cuts (v0.93.1), and since v1.03 (Joshua: "Yes" to men's longer
+ *  hair and other colours) his man bun and three of her long styles as he wears them, a fewer of the men. */
+export const MEN_SHORT_HAIR = ['crew', 'buzz', 'side-part', 'slicked-back', 'curly-top'];
+export const MEN_LONG_HAIR = ['man-bun', 'long-loose', 'wavy-ponytail', 'ponytail'];
+export const MEN_HAIR_IDS = [...MEN_SHORT_HAIR, ...MEN_LONG_HAIR];
 
 const CACHE = 'builder-models';
 

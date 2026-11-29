@@ -47,7 +47,7 @@ import { faceFieldOn, headPoints } from './vendor/ccbs/sarahlab/faceShapeFields'
 import { MOTION_TARGETS, motionWeights, restingBellySpring, stepBellySpring, stepBreastSpring, walkBounceAccel, walkSwayAccel, type BellySpring } from './vendor/ccbs/bellyMotion';
 
 // (the builder's site, and the files of it the crowd wears: builderFiles.ts, which Settings can save for offline)
-import { BUILDER, MEN_HAIR_IDS } from './builderFiles';
+import { BUILDER, MEN_LONG_HAIR, MEN_SHORT_HAIR } from './builderFiles';
 
 /**
  * 🧍 THE CROWD, IN A GAME (v0.78). The same people as this room's, made and drawn by the same code, but standing in
@@ -733,7 +733,12 @@ function randomHead(r: () => number): NonNullable<Look['head']> {
 
 /** 👨 The men's hairstyles in the crowd (v0.93.1): his short cuts only, no man bun and none of her long styles (only
  *  these are downloaded). */
-const MEN_HAIR = MALE_HAIR_STYLES.filter((s) => MEN_HAIR_IDS.includes(s.id));
+const MEN_HAIR = MALE_HAIR_STYLES.filter((s) => MEN_SHORT_HAIR.includes(s.id));
+const MEN_LONG = MALE_HAIR_STYLES.filter((s) => MEN_LONG_HAIR.includes(s.id));
+/** 👨 (v1.03) Of the men: a longer style (the man bun, or her long hair, ponytail, wavy ponytail as he wears them). */
+const MEN_LONG_SHARE = 0.25;
+/** His hair colours (v1.03): black or dark brown about half the time, else any natural one, now and then a dyed one. */
+const MEN_COLOURS = ['chestnut', 'light-brown', 'auburn', 'ginger', 'golden-blonde', 'ash-blonde', 'grey', 'platinum'];
 
 /**
  * 👨 A RANDOM MAN (v0.93): a tee in any colour over shorts or trousers (half of them dark neutrals), long sleeves now
@@ -760,12 +765,17 @@ function randomManLook(i: number, seed: number): Look {
   // (v0.93.1, Joshua: "make all the men for now with dark brown or black hair, and also not do long hair at the
   // moment… it's hard to tell the male from female if they have similar looks": his six men's cuts only, black or
   // dark brown. The r() calls are kept as they were, so each man is otherwise who he was.)
-  const style = (r(), pick(MEN_HAIR));
-  r(); r(); r();
-  const colour = HAIR_COLOURS.find((c) => c.id === (r() < 0.5 ? 'black' : 'dark-brown')) ?? HAIR_COLOURS[0];
+  // (v1.03, Joshua: "Yes" to men's longer hair and other colours: a quarter of them a longer style, and their
+  // colours any natural one, black and dark brown still the most)
+  const long = r() < MEN_LONG_SHARE;
+  const style = long ? pick(MEN_LONG) : pick(MEN_HAIR);
+  const cr = r();
+  const cid = cr < 0.28 ? 'black' : cr < 0.55 ? 'dark-brown' : cr < 0.95 ? pick(MEN_COLOURS) : pick(['burgundy', 'teal', 'purple', 'pink']);
+  r();
+  const colour = HAIR_COLOURS.find((c) => c.id === cid) ?? HAIR_COLOURS[0];
   const face: Record<string, number> = { [pick(FACE_TYPES).id]: Math.round((0.5 + r() * 0.5) * 100) / 100 };
-  // (his short cuts near their full length, so a crew cut stays a crew cut)
-  const length = Math.round((0.6 + r() * 0.4) * 100) / 100;
+  // (his short cuts near their full length, so a crew cut stays a crew cut; a long style to about his shoulders)
+  const length = long ? Math.round((0.2 + r() * 0.45) * 100) / 100 : Math.round((0.6 + r() * 0.4) * 100) / 100;
   return {
     name: `Man ${i + 1}`, male: true, bump: 0, bust: 0, bustDetail: 1, navel: 0, heightCm, top, legs, capri: false, legLength, longSleeves,
     head: { style: style.id, length, colour: colour.colour, face },
@@ -1231,7 +1241,7 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
             shrinkPictures(scene);
             return scene;
           };
-          const styles = def.male ? MEN_HAIR : HAIR_STYLES;
+          const styles = def.male ? [...MEN_HAIR, ...MEN_LONG] : HAIR_STYLES;
           try {
             const got = await Promise.all(styles.map((style) => one(BUILDER + style.lightFile.replace(/^models\//, ''))));
             styles.forEach((style, k) => hairs.set(style.id, got[k]));

@@ -23,14 +23,16 @@ export interface GroundOpts {
   /** Bare-dirt circles. */
   clearings: { x: number; z: number; r: number }[];
   seed?: number;
+  /** 🪷 (v1.03) Other colours for its dirt and lawn floor (the pond's damp ground); absent: the garden's own. */
+  palette?: { sand: number; dirt: number; soil: number; lawnSoil: number; thatch: number; lawnDark: number };
 }
 
 const TEX = 1024; // layout texture size (pixels)
 
 // colours as 0-255 triples for the per-pixel painter
 const rgb = (hex: number): [number, number, number] => [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
-const SAND = rgb(PAL.sand), DIRT = rgb(PAL.dirt), SOIL = rgb(PAL.soil);
-const LAWN_SOIL = rgb(0x4a4a26), THATCH = rgb(0x6a6a34), LAWN_DARK = rgb(0x35481f);
+const SAND0 = rgb(PAL.sand), DIRT0 = rgb(PAL.dirt), SOIL0 = rgb(PAL.soil);
+const LAWN_SOIL0 = rgb(0x4a4a26), THATCH0 = rgb(0x6a6a34), LAWN_DARK0 = rgb(0x35481f);
 const mix3 = (a: number[], b: number[], t: number): [number, number, number] => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** The tiny seamless speckle texture that is tiled over the whole ground (made once, shared). */
@@ -69,6 +71,9 @@ export function buildGround(o: GroundOpts): THREE.Group {
   const root = new THREE.Group();
   root.name = 'ground';
   const half = o.size / 2;
+  const pal = o.palette;
+  const SAND = pal ? rgb(pal.sand) : SAND0, DIRT = pal ? rgb(pal.dirt) : DIRT0, SOIL = pal ? rgb(pal.soil) : SOIL0;
+  const LAWN_SOIL = pal ? rgb(pal.lawnSoil) : LAWN_SOIL0, THATCH = pal ? rgb(pal.thatch) : THATCH0, LAWN_DARK = pal ? rgb(pal.lawnDark) : LAWN_DARK0;
 
   // ----- 1. the layout texture: dirt blobs + lawn soil -----
   const cv = document.createElement('canvas');

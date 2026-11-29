@@ -43,6 +43,9 @@ import { Plane } from './plane';
 import { Passengers, type Pax, type Stop } from './passengers';
 import { Nav } from './nav';
 import { Trophies, TrophyPanel } from './achievements';
+import { AIRPORTS, airportOf, airportOpen, flyTo, openAirport, type AirportDef } from './airports';
+import { POND_GROUND, buildPond, inPond, type PondScene } from './pond';
+import { freezeSaves } from '../core/save';
 import { PLANE_FX, PLANE_UPS, PlanePanel, bodyColour, followPaint, paintPlane, planeName, repaint, type PlaneLook } from './livery';
 import { MOOD, arriveMultFor, clampMood, recordMood, starLabel, starsFrom, tipFor } from './mood';
 import { FLEET, ROUTES, ROUTE_LV_MAX, bestPlane, routeFare, routeLvCost, routeOf, type PlaneType, type RouteDef } from './fleet';
@@ -241,7 +244,12 @@ export class Airfield {
   private thirdFov = 56;
   private idlers: CreatureModel[] = [];
 
+  /** 🗺️ (v1.03) Which airport this is (its scenery, its weather, its fares), and the pond's scenery there. */
+  readonly site: AirportDef;
+  private pond: PondScene | null = null;
+
   constructor(private hud: Hud, private sfx: Sfx, public save: SaveData, private progress: Progress) {
+    this.site = airportOf(save);
     this.st = save.tycoon ??= { v: TYCOON_SAVE_V, fuel: [0, 0], flowers: [4, 0], flights: 0, passengers: 0, x: AT.start.x, z: AT.start.z };
     this.goals = new Goals(this.st, { cafe: () => this.owns('ty-cafe') });
     this.trophies = new Trophies({
@@ -268,7 +276,9 @@ export class Airfield {
       this.hud.banner(`📅 DAY ${n} DONE! ${'⭐'.repeat(stars)}`, `${name} · +$${reward} bonus · Day ${n + 1} starts now`, 3800);
     };
     this.buildEnvironment();
-    this.lawn = artLawn(LAWN, (x, z) => CLEARINGS.some((c) => Math.hypot(x - c.x, z - c.z) < c.r));
+    // (🪷 no grass in a pond, or on its muddy shore)
+    const pondSite = this.site.id === 'pond';
+    this.lawn = artLawn(LAWN, (x, z) => CLEARINGS.some((c) => Math.hypot(x - c.x, z - c.z) < c.r) || (pondSite && inPond(x, z, 14)));
     this.scene.add(this.lawn.root);
 
     // 🐜 You: the fire ant Major in the pilot cap
@@ -379,7 +389,7 @@ export class Airfield {
     // 👀 nothing tall hides your ant (flowers, leaves, signs, walls: seeThrough.ts)
     seeThroughAll(this.scene, [this.player.model.root]);
     hud.setCash(save.cash);
-    hud.setZone('🛫 Anthill Airfield');
+    hud.setZone(`${this.site.icon} ${this.site.name}`);
     // 🌙🌧️🌬️ the sky: day and night, rain, and the wind the planes take off into
     this.weather = new Weather({
       scene: this.scene,
@@ -390,6 +400,7 @@ export class Airfield {
       ground: this.groundY,
       sock: (yaw) => this.windsock && (this.windsock.root.userData.windYaw = yaw),
     }, this.st.sky);
+    this.weather.rainMult = this.site.rain; // (🪷 the pond: rain twice as often)
 
     // 🎯 The ring under the selected plane (a green target, like a tower's radar pick)
     this.selRing = new THREE.Group();
@@ -463,7 +474,7 @@ export class Airfield {
     sc.far = 200;
     this.sun.shadow.bias = -0.0006;
     s.add(this.sun, this.sun.target);
-    s.add(artGround(SIZE, CLEARINGS));
+    s.add(artGround(SIZE, CLEARINGS, this.site.id === 'pond' ? POND_GROUND : undefined));
     s.add(artBackdrop(480));
     // Pebbles, fallen leaves and twigs lying about the dirt (kept off the runway, paths and stations)
     // (v0.90, a fault found and fixed: WHAT LIES ABOUT IS DEALT AS IT WAS BEFORE THE NORTH FIELD. Each piece's size
@@ -507,6 +518,20 @@ export class Airfield {
     const twig = (x: number, z: number, sc: [number, number, number], yaw: number) =>
       this.blockers.push(...along(x, z, yaw, sc[0], sc[0] * 0.05 + 0.2));
     artScatter(s, 'twigs', area, 8, (x, z) => busy(x, z) || Math.hypot(x, z - 10) < 70, 5, built, twig);
+    // 🪷 (v1.03) the pond's airfield: its ponds, lily pads, cattails, frog, and puddles on the dirt (off the paths,
+    // the tiles and whatever is built)
+    if (this.site.id === 'pond') {
+      this.pond = buildPond((r) => {
+        const out: { x: number; z: number }[] = [];
+        for (let k = 0; k < 400 && out.length < 14; k++) {
+          const x = -90 + r() * 180, z = -40 + r() * 140;
+          if (busy(x, z) || built(x, z) || onPaths(x, z, firstPaths, 5) || out.some((o) => Math.hypot(o.x - x, o.z - z) < 14)) continue;
+          out.push({ x, z });
+        }
+        return out;
+      });
+      s.add(this.pond.root);
+    }
   }
 
   /** 🐜 The colony's nest: a mound of dug-out soil with the entrance on top. */
@@ -1409,7 +1434,8 @@ export class Airfield {
   }
   /** 🎫 A ticket's price now. */
   private get ticket() {
-    return TY.ticket + this.up('terminal.ticket');
+    // (🪷 v1.03: the pond's travellers pay a little more)
+    return (TY.ticket + this.up('terminal.ticket')) * (1 + this.site.fare);
   }
   /** How long gate `g`'s plane waits for more passengers once one's aboard. */
   private boardWait(g: Gate) {
@@ -2020,6 +2046,7 @@ export class Airfield {
     // (🛢️🧳 v0.92.1: those two had no footprint: solid now)
     this.blockers.push(...propWalls(this.pieces[this.pieces.length - 2].root), ...propWalls(this.pieces[this.pieces.length - 1].root));
     this.place(artSign('ANTHILL AIRWAYS'), AT.terminal.x - 30, AT.terminal.z + 24, 0.5);
+    if (this.site.id === 'pond') this.place(artSign('LILY POND'), AT.terminal.x + 30, AT.terminal.z + 26, -0.4);
     this.place(artSign('GATES', 'up'), -64, -14, 0.3);
     this.place(artSign('NORTH FIELD'), -70, -27, 0.2); // (🚸 by the crossing's south end)
   }
@@ -2405,7 +2432,8 @@ export class Airfield {
       : gain < 1
         ? `This airfield has to earn $${Math.ceil(earnedFor(1) - earned).toLocaleString('en-US')} more for its first crown`
         : null;
-    return { crowns: this.st.crowns ?? 0, all: this.st.crownsAll ?? 0, charters: this.st.charters ?? 0, earned, gain, need, perks: { ...(this.st.perks ?? {}) } };
+    const airports = AIRPORTS.map((a) => ({ id: a.id, icon: a.icon, name: a.name, blurb: a.blurb, crowns: a.crowns, here: a.id === this.site.id, open: airportOpen(this.save, a.id) }));
+    return { crowns: this.st.crowns ?? 0, all: this.st.crownsAll ?? 0, charters: this.st.charters ?? 0, earned, gain, need, perks: { ...(this.st.perks ?? {}) }, airports };
   }
   openCharter() {
     this.charterPanel ??= new CharterPanel(document.getElementById('hud')!, {
@@ -2430,6 +2458,24 @@ export class Airfield {
         this.sfx.unlocked();
         this.charterPanel?.close();
         this.hud.banner('👑 The Royal Charter!', `+${won} crowns · a new airfield awaits`, 2600);
+        window.setTimeout(() => location.reload(), 1500);
+      },
+      fly: (id) => {
+        // 🗺️ (v1.03) open it if it isn't yet (its crowns), then this airport is put away as it is and the game is
+        // loaded again at the other one. Nothing here runs after (the same as a charter), and nothing saves over it.
+        if (this.chartered) return;
+        const def = AIRPORTS.find((a) => a.id === id);
+        if (!def || id === this.site.id) return;
+        if (!airportOpen(this.save, id) && !openAirport(this.save, id)) return;
+        this.st.x = this.player.pos.x;
+        this.st.z = this.player.pos.z;
+        if (!flyTo(this.save, id)) return;
+        this.chartered = true;
+        writeSave(this.save);
+        freezeSaves();
+        this.sfx.unlocked();
+        this.charterPanel?.close();
+        this.hud.banner(`✈️ Off to ${def.name}!`, def.blurb, 2600);
         window.setTimeout(() => location.reload(), 1500);
       },
     });
@@ -2640,6 +2686,7 @@ export class Airfield {
     }
     const see = this.player.firstPerson ? undefined : (this.watchAt ?? this.focus);
     this.lawn.update(dt, this.camera, see);
+    this.pond?.update(dt);
     setSee(this.camera, see);
     this.camera.getWorldPosition(this.pax.eye);
 
@@ -2890,7 +2937,7 @@ export class Airfield {
     // 🌙🌧️🌬️ the sky turns (and the corner of the screen tells the time)
     this.weather.update(dt, !this.learning, p, FIELDS.filter((f) => this.fieldOpen(f)));
     this.st.sky = this.weather.saved();
-    const zone = `🛫 Anthill Airfield · ${starLabel(this.stars)} · ${this.weather.label()}`;
+    const zone = `${this.site.icon} ${this.site.name} · ${starLabel(this.stars)} · ${this.weather.label()}`;
     if (zone !== this.zoneShown) this.hud.setZone((this.zoneShown = zone));
 
     // 🧭 (v0.95) the worker ants go round things on the travellers' grid
@@ -3191,6 +3238,7 @@ export class Airfield {
       case 'staff': return sum(this.st.staff);
       case 'days3': return (this.st.day?.stars ?? []).filter((s) => s >= 3).length;
       case 'charters': return this.st.charters ?? 0;
+      case 'airports': return 1 + (this.save.airportsOpen?.length ?? 0);
       default: return this.tally(kind);
     }
   }

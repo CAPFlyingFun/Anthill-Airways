@@ -123,11 +123,15 @@ export interface CharterState {
   /** Why it can't be taken yet (null: it can). */
   need: string | null;
   perks: Record<string, number>;
+  /** 🗺️ (v1.03) Your airports: which you're at, which are open, what one costs to open. */
+  airports: { id: string; icon: string; name: string; blurb: string; crowns: number; here: boolean; open: boolean }[];
 }
 export interface CharterHost {
   state: () => CharterState;
   buy: (perk: string) => void;
   take: () => void;
+  /** 🗺️ (v1.03) Open (if it isn't yet) and fly to airport `id`. */
+  fly: (id: string) => void;
 }
 
 const CSS = `
@@ -178,6 +182,9 @@ export class CharterPanel {
   private openedAt = 0;
   /** The CHARTER button was tapped once: until this time, a second tap takes it. */
   private sureUntil = 0;
+  /** ✈️ An airport tapped once: tapping it again (within 6 s) flies there. */
+  private sureFly = '';
+  private sureFlyUntil = 0;
 
   constructor(parent: HTMLElement, private host: CharterHost) {
     if (!document.getElementById('ch-css')) {
@@ -197,8 +204,14 @@ export class CharterPanel {
     this.root.querySelector('.ch-x')!.addEventListener('click', () => this.close());
     this.root.addEventListener('click', (e) => { if (e.target === this.root && performance.now() - this.openedAt > 350) this.close(); });
     this.body.addEventListener('click', (e) => {
-      const el = (e.target as HTMLElement).closest('[data-perk],[data-go]') as HTMLElement | null;
+      const el = (e.target as HTMLElement).closest('[data-perk],[data-go],[data-fly]') as HTMLElement | null;
       if (!el || el.classList.contains('no') || el.classList.contains('max')) return;
+      if (el.dataset.fly) {
+        if (this.sureFly === el.dataset.fly && performance.now() < this.sureFlyUntil) return this.host.fly(el.dataset.fly);
+        this.sureFly = el.dataset.fly;
+        this.sureFlyUntil = performance.now() + 6000;
+        return this.render(true);
+      }
       if (el.dataset.perk) this.host.buy(el.dataset.perk);
       else if (performance.now() < this.sureUntil) return this.host.take();
       else this.sureUntil = performance.now() + 6000;
@@ -225,7 +238,8 @@ export class CharterPanel {
   private render(force: boolean) {
     const s = this.host.state();
     const sure = performance.now() < this.sureUntil;
-    const sig = JSON.stringify([s, sure]);
+    const flying = performance.now() < this.sureFlyUntil ? this.sureFly : '';
+    const sig = JSON.stringify([s, sure, flying]);
     if (!force && sig === this.sig) return;
     this.sig = sig;
     this.haveEl.textContent = `👑 ${s.crowns}`;
@@ -253,6 +267,14 @@ export class CharterPanel {
       `<div class="ch-text">This airfield has earned <b>${money(s.earned)}</b>: a charter would pay <b>👑 ${s.gain}</b> now${s.gain > 0 ? ` (👑 ${s.gain + 1} at ${money(earnedFor(s.gain + 1))})` : ''}. ` +
       `Every crown you have ever earned makes everything pay <b>+${Math.round(CHARTER.income * 100)}%</b>, for good.<br>` +
       `<b>You hand over:</b> your cash, every tile, building, aircraft, destination and upgrade.<br><b>You keep:</b> your level and stats, your 👑 and perks, your stars and counts.</div>${go}</div>` +
-      `<div class="ch-col"><div class="ch-sec">ROYAL PERKS · KEPT FOR GOOD</div>${perks}</div>`;
+      `<div class="ch-col"><div class="ch-sec">🗺️ YOUR AIRPORTS · ONE AT A TIME</div>${s.airports
+        .map((a) => {
+          const cls = a.here ? 'max' : !a.open && s.crowns < a.crowns ? 'no' : '';
+          const right = a.here ? 'HERE' : flying === a.id ? (a.open ? 'Tap again ✈️' : `Tap again 👑 ${a.crowns}`) : a.open ? 'FLY ✈️' : `👑 ${a.crowns}`;
+          const say = a.here ? "You are here" : a.blurb;
+          return `<button class="ch-perk ${cls}" data-fly="${a.id}"><span class="ic">${a.icon}</span><span class="tx">${a.name}<small>${say}</small></span><span class="cost">${right}</span></button>`;
+        })
+        .join('')}<div class="ch-text" style="margin:4px 0 10px">Each airport keeps its own cash, tiles, aircraft and upgrades while you're away. Your level, 👑, perks, trophies and day go with you.</div>` +
+      `<div class="ch-sec">ROYAL PERKS · KEPT FOR GOOD</div>${perks}</div>`;
   }
 }

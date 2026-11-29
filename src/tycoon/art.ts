@@ -11,6 +11,7 @@ import type { Footprint } from './kit';
 import { makeBug, type BugKind } from './bugs';
 export type { BugKind } from './bugs';
 import { buildBackdrop, buildGround, Lawn, scatter } from './flora';
+import type { GroundOpts } from './flora/ground';
 import { makeBaggageCart, makeControlTower, makeDewTank, makeFuelFlower, makeGate, makeHangar, makeRunway, makeSign, makeTaxiway, makeTerminal, makeWindsock, RUNWAY_TOP, TAXIWAY_TOP } from './airport';
 import type { TaxiwayOpts } from './airport/taxiway';
 
@@ -37,8 +38,8 @@ export function artBug(kind: BugKind, length?: number, opts: { color?: number; s
 }
 
 /** 🟫 The ground: bare dirt in the clearings fading into lawn soil (tycoon/flora). */
-export function artGround(size: number, clearings: { x: number; z: number; r: number }[]): THREE.Object3D {
-  return buildGround({ size, clearings, seed: 7 });
+export function artGround(size: number, clearings: { x: number; z: number; r: number }[], palette?: GroundOpts['palette']): THREE.Object3D {
+  return buildGround({ size, clearings, seed: 7, palette });
 }
 
 export interface ArtLawn {

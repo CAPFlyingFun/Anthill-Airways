@@ -65,6 +65,7 @@ export const ACHIEVEMENTS: AchDef[] = [
   a('Airport', 'earn100k', '💰', 'Hundred Grand', 'Earn $100,000', 'earned', 100000, { cash: 5000 }),
   a('Airport', 'earn1m', '💎', 'Millionaire', 'Earn $1,000,000', 'earned', 1000000, { crowns: 2 }),
   a('Airport', 'charter1', '👑', 'Royal Charter', 'Take your first Royal Charter', 'charters', 1, { crowns: 1 }),
+  a('Airport', 'airport2', '🪷', 'Pond Hopper', 'Open the Lily Pond Airfield', 'airports', 2, { cash: 10000 }),
   // 🎲 surprises
   a('Surprises', 'lizard10', '🦎', 'Lizard Wrangler', 'Shoo 10 lizards off the runway', 'ev_lizard', 10, { cash: 3000 }),
   a('Surprises', 'feather10', '🪶', 'Feather Finder', 'Find 10 feathers', 'ev_feather', 10, { cash: 2000 }),

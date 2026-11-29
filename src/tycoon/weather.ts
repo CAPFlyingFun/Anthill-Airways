@@ -87,6 +87,8 @@ export class Weather {
   private dark = 0;
   private wet = 0;
   private wasNight = false;
+  /** 🪷 (v1.03) How many times as often it rains here (the pond's airfield: 2). */
+  rainMult = 1;
   private rainT = rand(RAIN.first);
   private windT = rand(WIND.first);
   private tick = 0;
@@ -250,7 +252,7 @@ export class Weather {
           this.h.hud.banner('🌈 A rainbow!', `Every fare pays +${Math.round(BOW_BONUS * 100)}% while it lasts`, 3600);
         } else if (this.rainbow) {
           this.rainbow = false;
-          this.rainT = rand(RAIN.wait);
+          this.rainT = rand(RAIN.wait) / this.rainMult;
           this.bow.classList.remove('on');
         } else {
           this.rain = true;

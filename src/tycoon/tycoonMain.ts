@@ -59,7 +59,11 @@ const HOWTO_HTML = `
     <li>🧳 Travellers bring luggage: a rolling suitcase is handed over at check-in (it's the bag that goes out to
       the BAG DROP), a backpack rides aboard with them. 👨‍👩‍👧 Some come as a party of two to four: they queue,
       check in and board together, and wait for a plane with room for all of them.</li>
-    <li>🏆 Trophies (top right): <b>36 achievements</b> to chase, each paying cash or 👑 crowns, and a records board
+    <li>🪷 A second airport: from the 👑 panel, open the <b>Lily Pond Airfield</b> for 👑 3 and fly between the two
+      any time. One runs at a time; each keeps its own cash, tiles, aircraft and upgrades while you're away, and your
+      level, crowns, perks and trophies go with you. By the pond it rains twice as often (slower planes, more
+      rainbows), and every ticket pays 15% more.</li>
+    <li>🏆 Trophies (top right): <b>37 achievements</b> to chase, each paying cash or 👑 crowns, and a records board
       of your bests (most flights in a day, biggest flight, farthest place…). Both stay with you through a Royal
       Charter.</li>
     <li>🎨 Each gate's plane is <b>yours</b>: 🎨 on its flight card names it, paints it (a colour, a pattern and a

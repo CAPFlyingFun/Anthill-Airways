@@ -48,6 +48,12 @@ export interface SaveData {
   story?: StorySave;
   /** 🐜✈️ The insect airport tycoon's progress (v0.68): see tycoon/airfield.ts. */
   tycoon?: TycoonSave;
+  /** 🗺️ (v1.03, tycoon/airports.ts) Which airport you're at ('anthill' if absent), the ones opened, and the ones
+   *  you're away from, each as you left it (its tycoon save, cash, idle rate, tiles and part-payments, and what it
+   *  had earned toward its own next charter). */
+  airport?: string;
+  airportsOpen?: string[];
+  airports?: Record<string, { tycoon: TycoonSave; cash: number; rate: number; unlocked: string[]; paid: Record<string, number>; run: number }>;
 }
 
 /** 🐜✈️ The airport tycoon: what's stocked and flying. (Unlocks use save.unlocked / save.paid, like the colony.) */
@@ -295,6 +301,12 @@ export function writeSave(data: SaveData) {
   } catch {
     /* saving is best-effort */
   }
+}
+
+/** 🗺️ (v1.03) Stop every save from here on: the game is being loaded again on a save already written (flying to
+ *  another airport), and nothing still running must write the airport you left over it. */
+export function freezeSaves() {
+  locked = true;
 }
 
 /** Reset the slot being played. */
