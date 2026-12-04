@@ -27,6 +27,9 @@ html, body {
 #app, #app canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
 #hud { position: fixed; inset: 0; pointer-events: none; }
+/* 📱 (v1.4.2, core/screenFit.ts) a Home Screen app laid out short of the iPhone's screen: the game given its whole height */
+html.fit-tall, html.fit-tall body { height: var(--app-h); }
+html.fit-tall #app, html.fit-tall #app canvas, html.fit-tall #hud { bottom: auto; height: var(--app-h); }
 #hud button { pointer-events: auto; font-family: var(--font); cursor: pointer; }
 
 /* Top bar: one row that never overlaps. Left side shrinks first. */

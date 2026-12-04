@@ -48,7 +48,7 @@ export default defineConfig({
         description: 'Start as an ant. End up running an airline to an island full of dinosaurs.',
         theme_color: '#2b7a3d',
         background_color: '#7cc35a',
-        display: 'fullscreen',
+        display: 'standalone', // (📱 v1.4.2: not 'fullscreen' -- WebKit bug 301994 lays a fullscreen Home Screen app out short: core/screenFit.ts)
         orientation: 'any',
         start_url: '.',
         scope: '.',

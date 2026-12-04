@@ -4,6 +4,7 @@
 // XP/levels, saving, and the main loop.
 // ============================================================================
 import { loadSharpness, sharpnessRatio } from './core/sharpness';
+import { keepScreenHeight, screenLine } from './core/screenFit';
 import './core/carry'; // (first: saves carried over from the old Anthill-Airways-Dino address)
 import * as THREE from 'three';
 import './style.css';
@@ -51,6 +52,8 @@ function makeRenderer() {
     throw e; // nothing else can run without it
   }
 }
+// 📱 (v1.4.2) the game the iPhone's whole screen, whatever it reports (core/screenFit.ts)
+keepScreenHeight();
 const renderer = makeRenderer();
 // The phone can take the 3D view away (low memory): offer a Retry instead of a frozen screen
 renderer.domElement.addEventListener('webglcontextlost', (e) => {
@@ -1017,3 +1020,9 @@ async function start() {
 }
 
 start();
+
+// 📱 (v1.4.2) Settings shows what the phone reports of its screen, each time it's opened (core/screenFit.ts)
+document.getElementById('settingsBtn')?.addEventListener('click', () => {
+  const line = document.getElementById('screenLine');
+  if (line) line.textContent = screenLine();
+});
