@@ -48,6 +48,8 @@ import { MOTION_TARGETS, motionWeights, restingBellySpring, stepBellySpring, ste
 
 // (the builder's site, and the files of it the crowd wears: builderFiles.ts, which Settings can save for offline)
 import { BUILDER, MEN_LONG_HAIR, MEN_SHORT_HAIR } from './builderFiles';
+// 😮‍💨 (v1.4.0) the builder's skin breath, on each traveller
+import { HER_MARKS, HIS_MARKS, LIVE_M, breathShader, newPersonBreath, restOfMesh, stepBreath, tableFor, wearTable, type BreathSource, type PersonBreath } from './crowdBreath';
 
 /**
  * 🧍 THE CROWD, IN A GAME (v0.78). The same people as this room's, made and drawn by the same code, but standing in
@@ -893,7 +895,7 @@ function armBones(mesh: THREE.Object3D): Float32Array {
   return out;
 }
 
-function paintedMaterial(base: THREE.Material, box: THREE.Box3, look: Look, fine = true, fade?: { value: number }, fit: PaintFit = FIT_HER, arm: Float32Array = new Float32Array(ARM_BONES_MOST)) {
+function paintedMaterial(base: THREE.Material, box: THREE.Box3, look: Look, fine = true, fade?: { value: number }, fit: PaintFit = FIT_HER, arm: Float32Array = new Float32Array(ARM_BONES_MOST), breath?: PersonBreath) {
   const m = base.clone();
   // (her skin's bump detail is drawn from a second picture, the normal map. On a much lighter body the
   // picture no longer lines up with the big triangles, and it shows as dark blotches on her face: off below 25%)
@@ -997,8 +999,10 @@ function paintedMaterial(base: THREE.Material, box: THREE.Box3, look: Look, fine
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, drCloth));')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, drCloth);');
     if (fade) fadeShader(shader, fade);
+    // 😮‍💨 (v1.4.0) her chest and belly move as she breathes (crowdBreath.ts)
+    if (breath) breathShader(shader, breath);
   };
-  m.customProgramCacheKey = () => (fine ? 'devroom-painted-v4' : 'devroom-painted-plain-v4') + (fade ? '-fade' : '');
+  m.customProgramCacheKey = () => (fine ? 'devroom-painted-v4' : 'devroom-painted-plain-v4') + (fade ? '-fade' : '') + (breath ? '-breath' : '');
   m.userData.devRoomOwn = true;
   return m;
 }
@@ -1060,6 +1064,9 @@ interface Person {
     soft: { influences: number[]; at: number[] }[];
     weights: number[];
   };
+  /** 😮‍💨 (v1.4.0) Her skin's breath: her own uniforms, read by her body's materials (crowdBreath.ts), and her body file's own for laying her table. */
+  breath?: PersonBreath;
+  breathFrom?: () => BreathSource | null;
 }
 
 export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
@@ -1210,7 +1217,7 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
 
   // ---- Loading a model (once), then cloning it per person ----
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  interface Loaded { male: boolean; shoes?: CrowdShoes | null; hairs: Map<string, THREE.Object3D>; parts: THREE.Object3D[]; scale: number; minY: number; box: THREE.Box3; tris: number; mb: number; ms: number }
+  interface Loaded { male: boolean; shoes?: CrowdShoes | null; /** 😮‍💨 her geometry to her rest metres, and what her breath's tables are laid from */ toRest?: THREE.Matrix4; breath?: BreathSource | null; hairs: Map<string, THREE.Object3D>; parts: THREE.Object3D[]; scale: number; minY: number; box: THREE.Box3; tris: number; mb: number; ms: number }
   const cache = new Map<string, Promise<Loaded>>();
   const load = (def: ModelDef) => {
     let p = cache.get(def.key);
@@ -1520,6 +1527,41 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
   /** Her skin is the part carrying the builder's `_cloth_cover`; his file has none: his is the skinned mesh in Material_0. */
   const isSkinOf = (mesh: THREE.Mesh, src: Loaded) =>
     !!mesh.geometry.getAttribute('_cloth_cover') || (src.male && (mesh as THREE.SkinnedMesh).isSkinnedMesh && (mesh.material as THREE.Material).name === 'Material_0');
+  /**
+   * 😮‍💨 (v1.4.0) What a body file's breath tables are laid from (crowdBreath.ts), read off its skin once: its points and
+   * shapes as loaded, which of them are its arms' (by its bones, as the paint tells them), its triangles, its rest frame.
+   */
+  const breathSourceOf = (src: Loaded): BreathSource | null => {
+    if (src.breath !== undefined) return src.breath;
+    let out: BreathSource | null = null;
+    try {
+      src.parts[0].traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (out || !m.isSkinnedMesh || !isSkinOf(m, src)) return;
+        const g = m.geometry, keep = g.userData.devRoom as GeoKeep | undefined;
+        const position = g.getAttribute('position') as THREE.BufferAttribute;
+        const index = keep?.index0?.array ?? g.index?.array;
+        const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
+        if (!position || !index || !si || !sw) return;
+        const bones = armBones(m), arm = new Float32Array(position.count);
+        for (let i = 0; i < position.count; i++) {
+          let a = 0;
+          for (let c = 0; c < 4; c++) { const b = si.getComponent(i, c); if (b < ARM_BONES_MOST) a += sw.getComponent(i, c) * bones[b]; }
+          arm[i] = a;
+        }
+        out = {
+          position, arm, index,
+          morphs: (keep?.morph0.position ?? g.morphAttributes.position ?? []) as THREE.BufferAttribute[],
+          relative: g.morphTargetsRelative,
+          dict: m.morphTargetDictionary ?? {},
+          toRest: src.toRest ?? restOfMesh(m, src.parts[0]),
+          marks: src.male ? HIS_MARKS : HER_MARKS,
+          tables: new Map(),
+        };
+      });
+    } catch (e) { console.error('[devroom] no breath', e); out = null; }
+    return (src.breath = out);
+  };
   const makePerson = (def: ModelDef, src: Loaded, i: number): Person => {
     const r = rng(1000 + i * 7919);
     const root = new THREE.Group();
@@ -1557,6 +1599,12 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
       fadeDepth.customProgramCacheKey = () => 'devroom-fade';
     }
     let skin: { mesh: THREE.SkinnedMesh; dict: Record<string, number> } | undefined;
+    // 😮‍💨 (v1.4.0) her breath: her own uniforms, her table laid when she first comes near (crowdBreath.ts)
+    let breath: PersonBreath | undefined;
+    if (def.builder && !state.plain) {
+      if (!src.toRest) src.parts[0].traverse((o) => { const m = o as THREE.SkinnedMesh; if (!src.toRest && m.isSkinnedMesh && isSkinOf(m, src)) src.toRest = restOfMesh(m, src.parts[0]); });
+      if (src.toRest) breath = newPersonBreath(src.toRest, shape, look.bump, Math.random); // (its own dice: her looks' are left as they were)
+    }
     for (const part of parts) {
       const copy = cloneSkinned(part); // (shares the geometry and textures; her skeleton is her own)
       copy.traverse((o) => {
@@ -1647,12 +1695,12 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
           if (!state.plain) {
             const base = mesh.material;
             mesh.material = Array.isArray(mesh.material)
-              ? mesh.material.map((m) => paintedMaterial(m, src.box, look, state.detail >= 25 && !auto, fade, fit, armBones(mesh)))
-              : paintedMaterial(mesh.material, src.box, look, state.detail >= 25 && !auto, fade, fit, armBones(mesh));
+              ? mesh.material.map((m) => paintedMaterial(m, src.box, look, state.detail >= 25 && !auto, fade, fit, armBones(mesh), breath))
+              : paintedMaterial(mesh.material, src.box, look, state.detail >= 25 && !auto, fade, fit, armBones(mesh), breath);
             if (auto) {
               // (AUTO: a second material with her fine bump picture, for the levels heavy enough to carry it)
               auto.plain = mesh.material;
-              auto.fine = Array.isArray(base) ? base.map((m) => paintedMaterial(m, src.box, look, true, fade, fit, armBones(mesh))) : paintedMaterial(base, src.box, look, true, fade, fit, armBones(mesh));
+              auto.fine = Array.isArray(base) ? base.map((m) => paintedMaterial(m, src.box, look, true, fade, fit, armBones(mesh), breath)) : paintedMaterial(base, src.box, look, true, fade, fit, armBones(mesh), breath);
             }
           }
           if (state.shapes === 'live' && dict && mesh.morphTargetInfluences) {
@@ -1667,7 +1715,7 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
     if (!embed) scene.add(root); // (a game puts her where it wants her)
     const ring = Math.floor(i / 6);
     const radius = 4 + ring * 3.2;
-    const person: Person = { root, lods, fade: fadeValue, shown: true, depth: fadeDepth, level: TABLE.length - 1, angle: (i % 6) * (Math.PI / 3) + ring * 0.5, radius, speed: ((2.0 - ring * 0.15) / radius) * (ring % 2 ? -1 : 1), phase: r() * 6 };
+    const person: Person = { breath, breathFrom: () => breathSourceOf(src), root, lods, fade: fadeValue, shown: true, depth: fadeDepth, level: TABLE.length - 1, angle: (i % 6) * (Math.PI / 3) + ring * 0.5, radius, speed: ((2.0 - ring * 0.15) / radius) * (ring % 2 ? -1 : 1), phase: r() * 6 };
     if (def.builder && state.motion !== 'off') {
       try {
         const body = inner.children[0];
@@ -2198,6 +2246,10 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
     let simulating = 0;
     // (in a game she may be anywhere, at any size, even riding a bug: where she is and how big, in the world)
     if (embed) camera.getWorldPosition(camAt); else camAt.copy(camera.position);
+    // 😮‍💨 (v1.4.0) who breathes: within LIVE_M of her own metres of the player's ant (in the room, of the camera);
+    // further off she is frozen as she was. At most one new shape's table is laid a frame.
+    const breathFrom = embed?.focus?.();
+    let breathLaid = false;
     for (const p of people) {
       const at = embed ? p.root.getWorldPosition((p.at ??= new THREE.Vector3())) : p.root.position;
       const unit = embed ? p.root.getWorldScale(scaleAt).x || 1 : 1;
@@ -2253,6 +2305,20 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
         stepBreastSpring(m.breast, dt, upA, leftA);
         motionWeights(m.bumpPercent, m.belly, m.breast, m.weights);
         for (const sm of m.soft) for (let k = 0; k < 4; k++) if (sm.at[k] >= 0) sm.influences[sm.at[k]] = m.weights[k];
+      }
+      // 😮‍💨 (v1.4.0) her breath, while she is near and drawn; otherwise frozen as she was (crowdBreath.ts)
+      if (p.breath && p.root.visible) {
+        const near = embed
+          ? !breathFrom || Math.hypot(breathFrom.x - at.x, breathFrom.z - at.z) / unit < LIVE_M * METRE
+          : (p.dist ?? 0) < LIVE_M * METRE;
+        if (near) {
+          if (!p.breath.table && !breathLaid) {
+            const from = p.breathFrom?.();
+            if (from) { wearTable(p.breath, tableFor(from, p.breath.shape)); breathLaid = true; }
+            else p.breath = undefined; // (no skin to lay it on: she breathes by her bones alone, as before)
+          }
+          if (p.breath) stepBreath(p.breath, dt, walking);
+        }
       }
       if (!embed) {
         p.root.position.set(x, m ? 0 : Math.abs(Math.sin(t * 5 + p.phase)) * 0.05, z);
@@ -2440,7 +2506,7 @@ export async function startDevRoom(embed?: CrowdHost): Promise<Crowd | void> {
     // 🧍 THE CROWD'S HANDLE for the game (see Crowd, at the top)
     // (🧪 development builds only: a test machine draws at 1 to 4 fps, so smart FPS draws nobody; this lets a test
     // switch it off to take a picture)
-    if (import.meta.env.DEV) (window as unknown as { __crowd: unknown }).__crowd = { state, smart };
+    if (import.meta.env.DEV) (window as unknown as { __crowd: unknown }).__crowd = { state, smart, people };
     let dealt = 0, dealtMen = 0;
     // 👨 HIS BODY (v0.93), loaded once hers is in (so the women walk in first), and made ready as hers is
     let maleSrc: Loaded | null = null;

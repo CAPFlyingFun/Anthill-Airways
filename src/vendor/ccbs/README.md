@@ -55,3 +55,10 @@ The crowd (`src/devRoom.ts`) loads the builder's `male-base.glb` and his twelve 
 (`models/hair/male/`) once her body is in, and the airport's men are his from then on. His file stores its points
 interleaved; the crowd unpacks it as it is read (`deinterleave`). His clothes are the room's stand-in paint, laid
 by his own fit (`FIT_HIM`).
+
+## Her skin's breath (2026-12-03, builder commit `c2093a6`, v0.9.89)
+
+`sarahlab/breathSkin.ts` re-copied unchanged (its arrays made once and refilled). The crowd now uses it
+(`src/crowdBreath.ts`): each traveller's chest and belly move with her breath, as in the builder and GDM, within
+10 of her own metres of the player's ant, frozen further off. The marks it is anchored on are the builder's own
+(`HER_MARKS` from `src/data/pelvis/v2.json` and `src/data/thorax/v2.json`, `HIS_MARKS` from `MALE_BREATH_MARKS`).
