@@ -6,6 +6,7 @@
 // world itself is tycoon/airfield.ts. This file wires it to the HUD and runs the main loop (the same shape as
 // homeMain.ts: saving, offline earnings, auto quality, the minimap, first/third person).
 // ============================================================================
+import { SHARPNESS_STEPS, loadSharpness, qualitySteps, saveSharpness, sharpnessLabel } from '../core/sharpness';
 import { offlineState, saveForOffline } from '../builderFiles';
 import * as THREE from 'three';
 import type { Hud } from '../ui/hud';
@@ -439,14 +440,27 @@ export async function startTycoon({ app, renderer, save, hud, sfx, input, progre
   hud.initVersion(versionLabel(), () => updater.check(true));
 
   // 11) Auto quality: if it can't keep up, step down (shadows first, then pixels)
-  const dpr = Math.min(window.devicePixelRatio, 2);
-  const QUALITY = [
-    { pixelRatio: dpr, shadow: 2048 },
-    { pixelRatio: dpr, shadow: 1024 },
-    { pixelRatio: Math.min(dpr, 1.75), shadow: 1024 },
-    { pixelRatio: Math.min(dpr, 1.5), shadow: 512 },
-  ];
+  // (🔍 v1.4.1: the pixels' steps are SHARPNESS's, core/sharpness.ts: AUTO the screen's own up to 3, stepping down; by
+  // hand held where it's set, the shadows alone stepping down)
+  let sharp = loadSharpness();
+  let QUALITY = qualitySteps(sharp);
   let quality = 0;
+  const sharpBtn = document.getElementById('sharpBtn') as HTMLButtonElement;
+  const sharpLabel = () => (sharpBtn.textContent = sharpnessLabel(sharp, QUALITY[quality].pixelRatio));
+  const applySharp = () => {
+    renderer.setPixelRatio(QUALITY[quality].pixelRatio);
+    field.setShadowSize(QUALITY[quality].shadow);
+    resize();
+    sharpLabel();
+  };
+  sharpBtn.addEventListener('click', () => {
+    sharp = SHARPNESS_STEPS[(SHARPNESS_STEPS.indexOf(sharp) + 1) % SHARPNESS_STEPS.length];
+    saveSharpness(sharp);
+    QUALITY = qualitySteps(sharp);
+    quality = 0; // (a new setting starts at its best again; AUTO still steps down if it must)
+    applySharp();
+  });
+  applySharp();
   let frameSum = 0;
   let frameCount = 0;
   let qualityWait = 4;
@@ -460,9 +474,7 @@ export async function startTycoon({ app, renderer, save, hud, sfx, input, progre
     frameSum = frameCount = 0;
     if (avg > 25 && quality < QUALITY.length - 1) {
       quality++;
-      renderer.setPixelRatio(QUALITY[quality].pixelRatio);
-      field.setShadowSize(QUALITY[quality].shadow);
-      resize();
+      applySharp();
       qualityWait = 3;
     }
   };

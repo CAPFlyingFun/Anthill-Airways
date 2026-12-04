@@ -3,6 +3,7 @@
 // the two game modes (base = walking around the colony, run = gate run),
 // XP/levels, saving, and the main loop.
 // ============================================================================
+import { loadSharpness, sharpnessRatio } from './core/sharpness';
 import './core/carry'; // (first: saves carried over from the old Anthill-Airways-Dino address)
 import * as THREE from 'three';
 import './style.css';
@@ -56,7 +57,7 @@ renderer.domElement.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
   showStartupError('lost');
 });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(sharpnessRatio(loadSharpness())); // (🔍 v1.4.1: Settings' SHARPNESS, core/sharpness.ts)
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 app.appendChild(renderer.domElement);
